@@ -30,7 +30,6 @@ object AdBlocker {
         "googleads.g.doubleclick.net",
         "ad.doubleclick.net",
         "stats.g.doubleclick.net",
-        "www.gstatic.com/cast", // cast ads
         // YouTube ad servers
         "youtube.com/api/stats/ads",
         "youtube.com/pagead",

@@ -102,20 +102,29 @@ class PlayerActivity : AppCompatActivity() {
                 request: WebResourceRequest?
             ): Boolean {
                 val url = request?.url ?: return false
-                // Keep navigation inside YouTube; open external links in a browser.
-                return if (url.host?.endsWith("youtube.com") == true ||
-                    url.host?.endsWith("youtube-nocookie.com") == true ||
-                    url.host?.endsWith("googlevideo.com") == true
-                ) {
-                    false
-                } else {
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, url))
-                    } catch (_: Exception) {
-                        // No browser available; ignore.
-                    }
-                    true
+                val host = url.host?.lowercase() ?: return false
+
+                // Keep YouTube AND Google sign-in inside the WebView —
+                // the login cookies must land in this WebView's cookie store.
+                val allowed = host.endsWith("youtube.com") ||
+                    host.endsWith("youtube-nocookie.com") ||
+                    host.endsWith("googlevideo.com") ||
+                    host.endsWith("google.com") ||
+                    host.endsWith("accounts.google.com") ||
+                    host.endsWith("gstatic.com") ||
+                    host.endsWith("googleapis.com") ||
+                    host.endsWith("appsflyer.com") ||
+                    host == "google.com"
+
+                if (allowed) {
+                    return false // load in WebView
                 }
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, url))
+                } catch (_: Exception) {
+                    // No browser available; ignore.
+                }
+                return true // handled externally
             }
 
             override fun shouldInterceptRequest(
