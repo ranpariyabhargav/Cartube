@@ -13,10 +13,12 @@ import android.view.View
 import android.view.WindowManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
+import java.io.ByteArrayInputStream
 
 /**
  * Full-screen WebView that loads YouTube's TV interface (youtube.com/tv),
@@ -44,6 +46,15 @@ class PlayerActivity : AppCompatActivity() {
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var originalSystemUiVisibility: Int = 0
+
+    // Ad-shield script loaded from assets (injected on every page load).
+    private val adShieldJs: String by lazy {
+        try {
+            assets.open("adshield.js").bufferedReader().use { it.readText() }
+        } catch (_: Exception) {
+            ""
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -99,6 +110,28 @@ class PlayerActivity : AppCompatActivity() {
                     }
                     true
                 }
+            }
+
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                // Network-level ad/tracker blocking (Brave-style shields).
+                val url = request?.url?.toString() ?: return null
+                if (AdBlocker.isBlocked(url)) {
+                    return WebResourceResponse(
+                        "text/plain",
+                        "utf-8",
+                        ByteArrayInputStream(ByteArray(0))
+                    )
+                }
+                return null
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                // Page-level shield: hide ad containers + auto-skip video ads.
+                view?.evaluateJavascript(adShieldJs, null)
             }
         }
 
