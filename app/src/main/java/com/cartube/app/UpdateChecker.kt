@@ -57,6 +57,27 @@ object UpdateChecker {
         }.start()
     }
 
+    /**
+     * Manual check with a human-readable result — used by the "Check for
+     * updates" link on the home screen to diagnose the update flow.
+     */
+    fun checkManually(activity: Activity, onResult: (String) -> Unit) {
+        Thread {
+            val installed = currentVersionCode(activity)
+            val remote = try { fetchVersionInfo() } catch (_: Exception) { null }
+            val message = when {
+                remote == null ->
+                    "Could not reach version.json.\n\n" +
+                        "Check the phone's internet connection. URL:\n$VERSION_URL"
+                remote.versionCode > installed ->
+                    "Update available!\n\nInstalled: v$installed\nLatest: v${remote.versionCode} (${remote.versionName})"
+                else ->
+                    "You are up to date.\n\nInstalled: v$installed\nLatest: v${remote.versionCode} (${remote.versionName})"
+            }
+            activity.runOnUiThread { onResult(message) }
+        }.start()
+    }
+
     private fun showUpdateDialog(activity: Activity, remote: RemoteVersion) {
         val message = buildString {
             append("Version ${remote.versionName} is available.")

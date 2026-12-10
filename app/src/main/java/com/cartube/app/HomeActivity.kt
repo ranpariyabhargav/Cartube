@@ -52,6 +52,36 @@ class HomeActivity : AppCompatActivity() {
         }
         root.addView(subtitle)
 
+        // Manual update check + visible version for diagnostics.
+        val checkUpdates = TextView(this).apply {
+            text = "Check for updates"
+            textSize = 13f
+            setTextColor(0xFF4FC3F7.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(4))
+            isClickable = true
+            isFocusable = true
+        }
+        checkUpdates.setOnClickListener {
+            android.widget.Toast.makeText(
+                this, "Checking for updates…", android.widget.Toast.LENGTH_SHORT
+            ).show()
+            UpdateChecker.checkManually(this) { result ->
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Update check")
+                    .setMessage(result)
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+        }
+        root.addView(
+            checkUpdates,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+
         val gridView = GridView(this).apply {
             numColumns = 3
             horizontalSpacing = dp(14)
