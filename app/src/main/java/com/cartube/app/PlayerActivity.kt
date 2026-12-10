@@ -78,9 +78,15 @@ class PlayerActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView(webView: WebView) {
+        // Persist cookies to disk so logins survive app restarts.
+        val cookieManager = android.webkit.CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
+        cookieManager.setAcceptThirdPartyCookies(webView, true)
+
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
+            databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
             loadWithOverviewMode = true
             useWideViewPort = true
@@ -181,6 +187,8 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        // Flush cookies to disk so the YouTube login survives app restarts.
+        android.webkit.CookieManager.getInstance().flush()
         webView.onPause()
         super.onPause()
     }
