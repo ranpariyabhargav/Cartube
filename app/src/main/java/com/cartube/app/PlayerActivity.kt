@@ -68,7 +68,7 @@ class PlayerActivity : AppCompatActivity() {
 
         configureWebView(webView)
 
-        val url = intent?.getStringExtra(EXTRA_URL) ?: "https://www.youtube.com/tv"
+        val url = intent?.getStringExtra(EXTRA_URL) ?: "https://m.youtube.com"
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
         } else {
@@ -86,8 +86,8 @@ class PlayerActivity : AppCompatActivity() {
             useWideViewPort = true
             cacheMode = WebSettings.LOAD_DEFAULT
             userAgentString =
-                "Mozilla/5.0 (Linux; Android 10; SMART TV) AppleWebKit/537.36 " +
-                    "(KHTML, like Gecko) Chrome/110.0.0.0 Safari/537.36"
+                "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
         }
 
         webView.webViewClient = object : WebViewClient() {

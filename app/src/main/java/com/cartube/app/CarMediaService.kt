@@ -22,12 +22,13 @@ class CarMediaService : MediaBrowserServiceCompat() {
         const val ROOT_ID = "cartube_root"
 
         // A few handy YouTube entry points shown as "media items" on the car screen.
+        // Mobile site URLs — the head unit's touchscreen drives these directly.
         private val CHANNELS = listOf(
-            Channel("home", "YouTube Home", "https://www.youtube.com/tv?utm_source=android_auto#/"),
-            Channel("subscriptions", "Subscriptions", "https://www.youtube.com/tv#/subscriptions"),
-            Channel("trending", "Trending", "https://www.youtube.com/tv#/trending"),
-            Channel("music", "Music", "https://www.youtube.com/tv#/music"),
-            Channel("search", "Search", "https://www.youtube.com/tv#/search"),
+            Channel("home", "YouTube Home", "https://m.youtube.com"),
+            Channel("subscriptions", "Subscriptions", "https://m.youtube.com/feed/subscriptions"),
+            Channel("trending", "Trending", "https://m.youtube.com/feed/trending"),
+            Channel("music", "Music", "https://m.youtube.com/feed/library"),
+            Channel("search", "Search", "https://m.youtube.com/results?search_query="),
         )
 
         data class Channel(val id: String, val title: String, val url: String)

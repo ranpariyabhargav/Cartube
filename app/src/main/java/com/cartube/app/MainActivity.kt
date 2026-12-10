@@ -10,7 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        PlayerActivity.start(this, "https://www.youtube.com/tv")
+        PlayerActivity.start(this, "https://m.youtube.com")
         finish()
     }
 }
