@@ -41,6 +41,17 @@ The latest debug APK is committed to this repo:
 
 Download it on your phone and open it (allow "install unknown apps" when prompted).
 
+## App updates
+
+The app checks for updates on launch: it fetches `version.json` from this repo
+and, if a newer `versionCode` exists, shows an **Update available** dialog with
+a button that opens the new APK download.
+
+To release an update:
+1. Bump `versionCode` / `versionName` in `app/build.gradle.kts`
+2. Rebuild and commit the new APK
+3. Update `version.json` in the repo root (versionCode, versionName, notes)
+
 ## Build the APK
 
 **Option A — Android Studio:**

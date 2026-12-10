@@ -25,6 +25,7 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UpdateChecker.checkOnLaunch(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
