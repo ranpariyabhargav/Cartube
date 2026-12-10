@@ -20,18 +20,6 @@ class CarMediaService : MediaBrowserServiceCompat() {
 
     companion object {
         const val ROOT_ID = "cartube_root"
-
-        // A few handy YouTube entry points shown as "media items" on the car screen.
-        // Mobile site URLs — the head unit's touchscreen drives these directly.
-        private val CHANNELS = listOf(
-            Channel("home", "YouTube Home", "https://m.youtube.com"),
-            Channel("subscriptions", "Subscriptions", "https://m.youtube.com/feed/subscriptions"),
-            Channel("trending", "Trending", "https://m.youtube.com/feed/trending"),
-            Channel("music", "Music", "https://m.youtube.com/feed/library"),
-            Channel("search", "Search", "https://m.youtube.com/results?search_query="),
-        )
-
-        data class Channel(val id: String, val title: String, val url: String)
     }
 
     private lateinit var mediaSession: MediaSessionCompat
@@ -68,12 +56,14 @@ class CarMediaService : MediaBrowserServiceCompat() {
         parentId: String,
         result: Result<MutableList<MediaBrowserCompat.MediaItem>>
     ) {
-        val items = CHANNELS.map { channel ->
+        // One entry per OTT service; tapping one on the car screen opens the
+        // WebView player directly with that service (same as the phone home screen).
+        val items = OttCatalog.services.map { service ->
             MediaBrowserCompat.MediaItem(
                 MediaDescriptionCompat.Builder()
-                    .setMediaId(channel.id)
-                    .setTitle(channel.title)
-                    .setSubtitle("Open in CarTube")
+                    .setMediaId(service.id)
+                    .setTitle(service.name)
+                    .setSubtitle(if (service.usesDrm) "May not play (DRM)" else "Open in CarTube")
                     .build(),
                 MediaBrowserCompat.MediaItem.FLAG_PLAYABLE
             )
