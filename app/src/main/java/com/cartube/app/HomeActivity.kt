@@ -1,10 +1,9 @@
 package com.cartube.app
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -17,13 +16,12 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
 /**
- * Home screen: a grid of supported OTT services. Tapping a tile opens the
- * full-screen WebView player (PlayerActivity) with that service's URL —
- * the same flow YouTube used to start directly.
+ * Home screen: a grid of supported OTT services. Each tile shows an
+ * app-icon-style badge in the service's brand color with its initial
+ * (YouTube gets its classic play-button look). Tapping a tile opens the
+ * full-screen WebView player (PlayerActivity) with that service's URL.
  */
 class HomeActivity : AppCompatActivity() {
-
-    private lateinit var gridView: GridView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,7 +51,7 @@ class HomeActivity : AppCompatActivity() {
         }
         root.addView(subtitle)
 
-        gridView = GridView(this).apply {
+        val gridView = GridView(this).apply {
             numColumns = 3
             horizontalSpacing = dp(14)
             verticalSpacing = dp(14)
@@ -79,11 +77,24 @@ class HomeActivity : AppCompatActivity() {
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val service = OttCatalog.services[position]
             val tile = convertView as? LinearLayout ?: createTile()
+            val badge = tile.getChildAt(0) as FrameLayout
+            val badgeText = badge.getChildAt(0) as TextView
             val label = tile.getChildAt(1) as TextView
+
+            // Badge: brand-colored rounded square with the service initial.
+            badge.background = badgeBackground(parseColor(service.colorHex))
+            badgeText.text = service.name.first().toString()
+
             label.text = service.name
             tile.tag = service
             return tile
         }
+    }
+
+    private fun parseColor(hex: String): Int = try {
+        Color.parseColor(hex)
+    } catch (_: Exception) {
+        0xFF1E1E1E.toInt()
     }
 
     private fun createTile(): LinearLayout {
@@ -96,13 +107,25 @@ class HomeActivity : AppCompatActivity() {
             isFocusable = true
         }
 
-        val icon = TextView(this).apply {
-            textSize = 34f
+        // App-icon-style badge: rounded square in the brand color with initial.
+        val badgeText = TextView(this).apply {
+            textSize = 26f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
+        val badge = FrameLayout(this).apply {
+            addView(
+                badgeText,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
         tile.addView(
-            icon,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56))
+            badge,
+            LinearLayout.LayoutParams(dp(64), dp(56))
         )
 
         val label = TextView(this).apply {
@@ -126,9 +149,17 @@ class HomeActivity : AppCompatActivity() {
         return tile
     }
 
+    private fun badgeBackground(color: Int): android.graphics.drawable.Drawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(12).toFloat()
+            setColor(color)
+        }
+    }
+
     private fun backgroundOf(color: Int): android.graphics.drawable.Drawable {
-        return android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(14).toFloat()
             setColor(color)
             setStroke(dp(1), 0xFF333333.toInt())
