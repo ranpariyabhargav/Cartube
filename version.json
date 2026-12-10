@@ -1,6 +1,6 @@
 {
-  "versionCode": 2,
-  "versionName": "1.1",
+  "versionCode": 3,
+  "versionName": "1.2",
   "apkUrl": "https://github.com/ranpariyabhargav/Cartube/raw/main/app/build/outputs/apk/debug/app-debug.apk",
-  "notes": "OTT home screen with 12 streaming services, brand-colored icons, ad blocking, and touch-friendly tablet layout."
+  "notes": "Much stronger ad blocking: bigger blocklist, instant ad-pod killing (skip + fast-forward + mute), sign-in fix included."
 }

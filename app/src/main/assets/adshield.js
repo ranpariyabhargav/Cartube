@@ -1,112 +1,138 @@
-// CarTube ad-shield: injected into every page load.
-// Hides ad containers and auto-skips YouTube video ads (Brave-style).
+// CarTube ad-shield v2: aggressive YouTube ad suppression.
+// Strategy:
+//   1. Hide every ad container in the page (CSS).
+//   2. When an ad pod starts, immediately end it: click skip, seek to the end,
+//      speed through remaining ad time, mute. YouTube then plays the real video.
+//   3. Restore normal playback (unmute, 1x speed) when the real video returns.
 (function () {
     'use strict';
 
-    // ---------- CSS: hide ad containers ----------
-    const css = `
-        ytd-display-ad-renderer,
-        ytd-promoted-video-renderer,
-        ytd-compact-promoted-video-renderer,
-        ytd-promoted-sparkles-web-renderer,
-        ytd-promoted-sparkles-text-search-renderer,
-        ytd-in-feed-ad-layout-renderer,
-        ytd-banner-promo-renderer,
-        ytd-statement-banner-renderer,
-        ytd-video-masthead-ad-v3-renderer,
-        ytm-promoted-video-renderer,
-        .ytd-display-ad-renderer,
-        .ad-container,
-        .video-ads,
-        .ytp-ad-module,
-        #masthead-ad,
-        #player-ads,
-        #offer-module,
-        #related #masthead-ad,
-        ytd-ad-slot-renderer,
-        ytd-companion-slot-renderer,
-        ytp-ad-overlay-container,
-        .ytp-ad-text-overlay,
-        .ytp-ad-image-overlay {
-            display: none !important;
-            visibility: hidden !important;
-        }
-    `;
-    const style = document.createElement('style');
+    // ---------- 1. CSS: hide all ad containers ----------
+    var css = [
+        'ytd-display-ad-renderer,',
+        'ytd-promoted-video-renderer,',
+        'ytd-compact-promoted-video-renderer,',
+        'ytd-promoted-sparkles-web-renderer,',
+        'ytd-promoted-sparkles-text-search-renderer,',
+        'ytd-in-feed-ad-layout-renderer,',
+        'ytd-banner-promo-renderer,',
+        'ytd-statement-banner-renderer,',
+        'ytd-video-masthead-ad-v3-renderer,',
+        'ytm-promoted-video-renderer,',
+        'ytm-companion-slot,',
+        'ytm-promoted-video-card,',
+        '.ytd-display-ad-renderer,',
+        '.ad-container,',
+        '.video-ads, .ytp-ad-module, .ytp-ad-player-overlay,',
+        '#masthead-ad, #player-ads, #offer-module,',
+        'ytd-ad-slot-renderer, ytd-companion-slot-renderer,',
+        '.ytp-ad-overlay-container, .ytp-ad-text-overlay, .ytp-ad-image-overlay,',
+        '.ytp-ad-action-interstitial, .ytp-ad-visit-advertiser-button,',
+        'ytd-ads-engagement-panel-content-renderer,',
+        'ytd-merch-shelf-renderer, ytd-standalone-merch-shelf-renderer {',
+        '  display: none !important;',
+        '  visibility: hidden !important;',
+        '  opacity: 0 !important;',
+        '  pointer-events: none !important;',
+        '}'
+    ].join('\n');
+    var style = document.createElement('style');
     style.textContent = css;
     (document.head || document.documentElement).appendChild(style);
 
-    // ---------- Video ad auto-skip ----------
-    let skipTimer = null;
+    // ---------- helpers ----------
+    function player() { return document.querySelector('.html5-video-player'); }
+    function video() { return document.querySelector('video'); }
+    function inAd() {
+        var p = player();
+        return !!(p && (p.classList.contains('ad-showing') ||
+                        p.classList.contains('ad-interrupting')));
+    }
 
-    function clickSkipButton() {
-        // The "Skip ad" button in the player.
-        const selectors = [
-            '.ytp-ad-skip-button',
+    function skipButtonSelectors() {
+        return [
             '.ytp-ad-skip-button-modern',
             '.ytp-ad-skip-button',
             '.ytp-skip-ad-button',
+            '.ytp-ad-skip-button-container button',
             'button[class*="ytp-ad-skip"]',
+            '.videoAdUiSkipButton'
         ];
-        for (const sel of selectors) {
-            const btn = document.querySelector(sel);
-            if (btn && btn.offsetParent !== null) {
-                btn.click();
-                return true;
-            }
-        }
-        return false;
     }
 
-    function fastForwardVideoAd() {
-        const player = document.querySelector('.html5-video-player');
-        const video = document.querySelector('video');
-        if (!player || !video) return;
+    // ---------- 2. Kill the current ad ----------
+    function killCurrentAd() {
+        var p = player();
+        var v = video();
+        if (!p || !v) return;
 
-        const adShowing = player.classList.contains('ad-showing');
-        if (!adShowing) return;
-
-        // Try the skip button first.
-        clickSkipButton();
-
-        // If still forced to watch, jump to the end of the ad.
-        if (video && video.duration && isFinite(video.duration)) {
-            try { video.currentTime = video.duration - 0.1; } catch (e) { /* ignore */ }
+        // a) Click every flavour of skip button.
+        var selectors = [
+            '.ytp-ad-skip-button-modern',
+            '.ytp-ad-skip-button',
+            '.ytp-skip-ad-button',
+            '.ytp-ad-skip-button-container button',
+            'button[class*="ytp-ad-skip"]',
+            '.videoAdUiSkipButton'
+        ];
+        for (var i = 0; i < selectors.length; i++) {
+            var btn = document.querySelector(selectors[i]);
+            if (btn) { try { btn.click(); } catch (e) {} }
         }
-        // Mute the ad so no audio leaks through.
-        if (video.muted === false && video.dataset.cartubeAdMute !== '1') {
-            video.muted = true;
-            video.dataset.cartubeAdMute = '1';
-        }
-    }
 
-    function unmuteAfterAd() {
-        const player = document.querySelector('.html5-video-player');
-        const video = document.querySelector('video');
-        if (!video) return;
-        const adShowing = player && player.classList.contains('ad-showing');
-        if (!adShowing && video.dataset.cartubeAdMute === '1') {
-            video.muted = false;
-            video.dataset.cartubeAdMute = '0';
-        }
-    }
-
-    function tick() {
+        // b) Jump the ad media to its very end — YouTube advances the pod.
         try {
-            fastForwardVideoAd();
-            clickSkipButton();
-            unmuteAfterAd();
-        } catch (e) { /* keep polling */ }
+            if (isFinite(v.duration) && v.duration > 0) {
+                v.currentTime = v.duration - 0.05;
+                v.playbackRate = 16; // burn through any remaining ad time
+                if (v.paused) { v.play().catch(function () {}); }
+            }
+        } catch (e) {}
+
+        // c) Mute while the ad is being disposed of.
+        if (!v.muted) {
+            v.muted = true;
+            v.dataset.cartubeAdMute = '1';
+        }
+
+        // d) Dismiss persistent ad overlays.
+        var closers = document.querySelectorAll('.ytp-ad-overlay-close-button');
+        for (var j = 0; j < closers.length; j++) {
+            try { closers[j].click(); } catch (e) {}
+        }
     }
 
-    // Poll frequently while an ad is likely playing.
-    skipTimer = setInterval(tick, 300);
+    // ---------- 3. Restore normal playback when the real video returns ----------
+    function restorePlayback() {
+        var v = video();
+        if (!v) return;
+        if (v.dataset.cartubeAdMute === '1') {
+            v.muted = false;
+            v.dataset.cartubeAdMute = '0';
+        }
+        if (v.playbackRate > 1) {
+            try { v.playbackRate = 1; } catch (e) {}
+        }
+    }
 
-    // ---------- Mutation observer: catch dynamically inserted ads ----------
-    const observer = new MutationObserver(function () {
-        try { clickSkipButton(); } catch (e) { /* ignore */ }
+    // ---------- 4. Main loop (10x per second) ----------
+    setInterval(function () {
+        try {
+            if (inAd()) {
+                killCurrentAd();
+            } else {
+                restorePlayback();
+            }
+        } catch (e) { /* keep polling */ }
+    }, 100);
+
+    // ---------- 5. Catch dynamically inserted ad elements ----------
+    var observer = new MutationObserver(function () {
+        try {
+            if (inAd()) { killCurrentAd(); }
+        } catch (e) { /* ignore */ }
     });
     observer.observe(document.documentElement, { childList: true, subtree: true });
 
-    console.log('[CarTube] ad shield active');
+    console.log('[CarTube] ad shield v2 active');
 })();

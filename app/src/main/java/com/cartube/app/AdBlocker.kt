@@ -4,14 +4,13 @@ package com.cartube.app
  * Lightweight ad/tracker blocker for the WebView, inspired by Brave's shields.
  *
  * Two layers:
- * 1. Network-level: known ad/tracker hostnames are blocked in
+ * 1. Network-level: known ad/tracker hostnames and URL patterns are blocked in
  *    WebViewClient.shouldInterceptRequest (no request is ever made).
  * 2. Page-level: JavaScript injected into the page hides ad containers and
- *    clicks past YouTube's video ads where possible.
+ *    kills YouTube's ad pods (skip + seek-to-end + mute).
  *
- * This is a hostname blocklist approach — simple, fast, and effective for the
- * most common ad/tracker networks. It is not a full filter-list engine
- * (EasyList etc.), which would be too heavy for a car head unit.
+ * Note: patterns are matched against the full URL (lowercased). Keep the list
+ * focused — over-broad patterns (e.g. "/ad/") can break legitimate content.
  */
 object AdBlocker {
 
@@ -31,17 +30,13 @@ object AdBlocker {
         "ad.doubleclick.net",
         "stats.g.doubleclick.net",
         // YouTube ad servers
-        "youtube.com/api/stats/ads",
-        "youtube.com/pagead",
-        "youtube.com/ptracking",
-        "youtube.com/pcs/activeview",
         "ad.youtube.com",
         "ads.youtube.com",
+        "youtube.cleverads.vn",
         // General ad networks / trackers
         "adnxs.com",
         "adsrvr.org",
         "amazon-adsystem.com",
-        "criteo.com",
         "criteo.com",
         "outbrain.com",
         "taboola.com",
@@ -72,10 +67,7 @@ object AdBlocker {
         "segment.io",
         "amplitude.com",
         "fullstory.com",
-        "loggly.com",
-        "crashlytics.com",
         "app-measurement.com",
-        "firebaseio.com",
         // Social trackers
         "facebook.net",
         "connect.facebook.net",
@@ -87,24 +79,47 @@ object AdBlocker {
 
     // URL path fragments that indicate ad requests on otherwise-allowed hosts.
     private val blockedPatterns = listOf(
+        // YouTube ad beacons and ad-serving endpoints
         "/api/stats/ads",
         "/pagead/",
         "/ptracking",
+        "/pcs/activeview",
         "/get_midroll_",
         "/adunit/",
-        "adformat=",
-        "ad_type=",
         "/adserver/",
-        "/ads/",
-        "adunit=",
-        "vadtype=",
-        "/ptracking",
-        "/pcs/activeview",
+        "/ad/",
+        "ad_placements",
+        "ad_signals",
+        "adtag",
+        "adurl=",
+        "adhost=",
+        "vmap=",
+        // Ad video delivery — blocking these stops ad media from loading,
+        // which makes ad pods end almost instantly.
+        "advideo",
+        "midroll",
+        "adbreak",
+        "preroll",
+        "postroll",
+        "adformat",
+        "ad_type",
+        "adunit",
+        "adhost=",
+        "getad",
     )
 
     fun isBlocked(url: String): Boolean {
         if (url.isEmpty()) return false
         val lower = url.lowercase()
+
+        // Never block Google sign-in / core infrastructure — needed for login.
+        if (lower.contains("accounts.google.com") ||
+            lower.contains("accounts.youtube.com") ||
+            lower.contains("myaccount.google.com")
+        ) {
+            return false
+        }
+
         for (host in blockedHosts) {
             if (lower.contains(host)) return true
         }
