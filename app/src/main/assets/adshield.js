@@ -1,12 +1,11 @@
-// CarTube ad-shield v3: aggressive but careful YouTube ad suppression.
+// CarTube ad-shield v4: SAFE mode.
 //
-// v3 changes (fixes "black screen with gray play button" bug):
-//   - Verifies an ad is REALLY playing before touching the video element
-//     (checks .ad-showing class AND that the video is an ad via player state).
-//   - Never seeks/speeds the video during the first 1.5s of a new video load
-//     (the poster-frame window where the stall bug happened).
-//   - Auto-revive: if the player is stuck (paused, at 0:00, poster visible)
-//     for a while, click the big play button to kick it back to life.
+// The aggressive v2/v3 approach (seek-to-end, 16x speed, auto-revive) caused
+// the "black screen with gray play button" stall and broke normal playback.
+// v4 removes ALL video-element manipulation. What remains:
+//   1. CSS hiding of ad containers (purely visual, cannot stall playback).
+//   2. Clicking skip buttons when they appear (a normal user action).
+// Nothing else. The video element is never touched by this script.
 (function () {
     'use strict';
 
@@ -43,123 +42,38 @@
     style.textContent = css;
     (document.head || document.documentElement).appendChild(style);
 
-    // ---------- helpers ----------
-    function player() { return document.querySelector('.html5-video-player'); }
-    function video() { return document.querySelector('video'); }
-    function inAd() {
-        var p = player();
-        return !!(p && (p.classList.contains('ad-showing') ||
-                        p.classList.contains('ad-interrupting')));
-    }
-
-    // ---------- 2. Kill the current ad (only when an ad is really showing) ----------
-    function killCurrentAd() {
-        var p = player();
-        var v = video();
-        if (!p || !v) return;
-        if (!inAd()) return; // safety: never touch the video outside a real ad
-
-        // a) Click every flavour of skip button.
+    // ---------- 2. Click skip buttons only (never touch the video) ----------
+    function clickSkipButtons() {
         var selectors = [
             '.ytp-ad-skip-button-modern',
             '.ytp-ad-skip-button',
             '.ytp-skip-ad-button',
-            '.ytp-ad-skip-button-container button',
             'button[class*="ytp-ad-skip"]',
             '.videoAdUiSkipButton'
         ];
         for (var i = 0; i < selectors.length; i++) {
             var btn = document.querySelector(selectors[i]);
-            if (btn) { try { btn.click(); } catch (e) {} }
-        }
-
-        // b) Jump the ad media to its very end — YouTube advances the pod.
-        try {
-            if (isFinite(v.duration) && v.duration > 0) {
-                v.currentTime = v.duration - 0.05;
-                v.playbackRate = 16;
-                if (v.paused) { v.play().catch(function () {}); }
+            if (btn && btn.offsetParent !== null) {
+                try { btn.click(); } catch (e) {}
             }
-        } catch (e) {}
-
-        // c) Mute while the ad is being disposed of.
-        if (!v.muted) {
-            v.muted = true;
-            v.dataset.cartubeAdMute = '1';
         }
+    }
 
-        // d) Dismiss persistent ad overlays.
+    // ---------- 3. Dismiss ad overlays ----------
+    function dismissOverlays() {
         var closers = document.querySelectorAll('.ytp-ad-overlay-close-button');
         for (var j = 0; j < closers.length; j++) {
-            tryClick(closers[j]);
+            try { closers[j].click(); } catch (e) {}
         }
     }
 
-    function tryClick(el) {
-        try { el.click(); } catch (e) {}
-    }
-
-    // ---------- 3. Restore normal playback when the real video returns ----------
-    function restorePlayback() {
-        var v = video();
-        if (!v) return;
-        if (v.dataset.cartubeAdMute === '1') {
-            v.muted = false;
-            v.dataset.cartubeAdMute = '0';
-        }
-        if (v.playbackRate > 1) {
-            try { v.playbackRate = 1; } catch (e) {}
-        }
-    }
-
-    // ---------- 4. Auto-revive a stalled player ----------
-    // The "black screen with gray play button" state: video paused at 0,
-    // poster frame showing, player not in ad mode. Click play to revive.
-    var lastReviveAttempt = 0;
-
-    function reviveIfStalled() {
-        var v = video();
-        var p = player();
-        if (!v || !p) return;
-        if (inAd()) return;
-
-        var stuck = v.paused &&
-            v.currentTime < 0.3 &&
-            !v.ended &&
-            p.classList.contains('paused-mode') === false;
-
-        // Only consider reviving if the page is visible and we haven't just
-        // revived (avoid fighting the user's intentional pause).
-        if (stuck && Date.now() - lastReviveAttempt > 3000) {
-            lastReviveAttempt = Date.now();
-            var bigPlay = document.querySelector('.ytp-large-play-button');
-            if (bigPlay) {
-                try { bigPlay.click(); } catch (e) {}
-            } else {
-                try { v.play().catch(function () {}); } catch (e) {}
-            }
-        }
-    }
-
-    // ---------- 5. Main loop ----------
+    // ---------- 4. Main loop (2x per second — gentle) ----------
     setInterval(function () {
         try {
-            if (inAd()) {
-                killCurrentAd();
-            } else {
-                restorePlayback();
-                reviveIfStalled();
-            }
+            clickSkipButtons();
+            dismissOverlays();
         } catch (e) { /* keep polling */ }
-    }, 250);
+    }, 500);
 
-    // ---------- 6. Catch dynamically inserted ad elements ----------
-    var observer = new MutationObserver(function () {
-        try {
-            if (inAd()) { killCurrentAd(); }
-        } catch (e) { /* ignore */ }
-    });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
-
-    console.log('[CarTube] ad shield v3 active');
+    console.log('[CarTube] ad shield v4 (safe mode) active');
 })();

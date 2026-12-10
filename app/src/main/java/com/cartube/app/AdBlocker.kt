@@ -78,34 +78,17 @@ object AdBlocker {
     )
 
     // URL path fragments that indicate ad requests on otherwise-allowed hosts.
+    // Kept conservative — over-broad patterns (e.g. "/ad/", "advideo") were
+    // found to break normal video playback.
     private val blockedPatterns = listOf(
-        // YouTube ad beacons and ad-serving endpoints
         "/api/stats/ads",
         "/pagead/",
         "/ptracking",
         "/pcs/activeview",
         "/get_midroll_",
-        "/adunit/",
-        "/adserver/",
-        "/ad/",
         "ad_placements",
-        "ad_signals",
         "adtag",
         "adurl=",
-        "adhost=",
-        "vmap=",
-        // Ad video delivery — blocking these stops ad media from loading,
-        // which makes ad pods end almost instantly.
-        "advideo",
-        "midroll",
-        "adbreak",
-        "preroll",
-        "postroll",
-        "adformat",
-        "ad_type",
-        "adunit",
-        "adhost=",
-        "getad",
     )
 
     // Fast-path: URLs seen before with a known verdict are answered from this

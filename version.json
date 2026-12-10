@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "1.4",
+  "versionCode": 6,
+  "versionName": "1.5",
   "apkUrl": "https://github.com/ranpariyabhargav/Cartube/raw/main/app/build/outputs/apk/debug/app-debug.apk",
-  "notes": "Fixes black screen with gray play button on video start: removed hardware layer, smarter ad shield that won't stall the player, and auto-revive for stuck videos."
+  "notes": "Stability release: removed aggressive ad-blocking that broke playback (black screen with gray play button). Safe mode: CSS ad hiding + skip-button clicks only."
 }
