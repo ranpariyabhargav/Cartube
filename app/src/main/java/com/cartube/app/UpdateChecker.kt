@@ -58,24 +58,45 @@ object UpdateChecker {
     }
 
     /**
-     * Manual check with a human-readable result — used by the "Check for
-     * updates" link on the home screen to diagnose the update flow.
+     * Manual check with a human-readable result — used by the ⟳ button on
+     * the home screen. If an update is available, the dialog includes an
+     * "Update" button that opens the APK download, same as the launch prompt.
      */
     fun checkManually(activity: Activity, onResult: (String) -> Unit) {
         Thread {
             val installed = currentVersionCode(activity)
             val remote = try { fetchVersionInfo() } catch (_: Exception) { null }
-            val message = when {
-                remote == null ->
-                    "Could not reach version.json.\n\n" +
-                        "Check the phone's internet connection. URL:\n$VERSION_URL"
-                remote.versionCode > installed ->
-                    "Update available!\n\nInstalled: v$installed\nLatest: v${remote.versionCode} (${remote.versionName})"
-                else ->
-                    "You are up to date.\n\nInstalled: v$installed\nLatest: v${remote.versionCode} (${remote.versionName})"
+            activity.runOnUiThread {
+                when {
+                    remote == null ->
+                        android.app.AlertDialog.Builder(activity)
+                            .setTitle("Update check")
+                            .setMessage(
+                                "Could not reach the update server.\n\n" +
+                                    "Check the phone's internet connection."
+                            )
+                            .setPositiveButton("OK", null)
+                            .show()
+                    remote.versionCode > installed -> showUpdateDialog(activity, remote)
+                    else ->
+                        android.app.AlertDialog.Builder(activity)
+                            .setTitle("Update check")
+                            .setMessage(
+                                "You are up to date.\n\n" +
+                                    "Installed: v$installed (${versionName(activity)})\n" +
+                                    "Latest: v${remote.versionCode} (${remote.versionName})"
+                            )
+                            .setPositiveButton("OK", null)
+                            .show()
+                }
             }
-            activity.runOnUiThread { onResult(message) }
         }.start()
+    }
+
+    private fun versionName(activity: Activity): String = try {
+        activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "?"
+    } catch (_: Exception) {
+        "?"
     }
 
     private fun showUpdateDialog(activity: Activity, remote: RemoteVersion) {

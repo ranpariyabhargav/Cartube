@@ -125,13 +125,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun showUpdateCheckDialog() {
         Toast.makeText(this, "Checking for updates…", Toast.LENGTH_SHORT).show()
-        UpdateChecker.checkManually(this) { result ->
-            android.app.AlertDialog.Builder(this)
-                .setTitle("Update check")
-                .setMessage(result)
-                .setPositiveButton("OK", null)
-                .show()
-        }
+        UpdateChecker.checkManually(this) { }
     }
 
     private fun appVersionName(): String = try {

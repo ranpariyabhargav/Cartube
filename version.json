@@ -1,6 +1,6 @@
 {
-  "versionCode": 6,
-  "versionName": "1.5",
+  "versionCode": 7,
+  "versionName": "1.6",
   "apkUrl": "https://github.com/ranpariyabhargav/Cartube/raw/main/app/build/outputs/apk/debug/app-debug.apk",
-  "notes": "Stability release: removed aggressive ad-blocking that broke playback (black screen with gray play button). Safe mode: CSS ad hiding + skip-button clicks only."
+  "notes": "Manual update check (⟳ button) now offers the Update button that opens the APK download, same as the launch prompt."
 }
