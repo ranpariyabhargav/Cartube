@@ -95,8 +95,8 @@ class PlayerActivity : AppCompatActivity() {
                 "Mozilla/5.0 (Linux; Android 13; SM-X710) AppleWebKit/537.36 " +
                     "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         }
-        // Hardware-accelerated rendering for smoother scrolling/video.
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        // NOTE: no explicit layer type — forcing LAYER_TYPE_HARDWARE on a
+        // WebView that plays video causes black-frame glitches on some devices.
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
