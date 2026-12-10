@@ -1,6 +1,5 @@
 package com.cartube.app
 
-import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -13,15 +12,31 @@ import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
 /**
- * Home screen: a grid of supported OTT services. Each tile shows an
- * app-icon-style badge in the service's brand color with its initial
- * (YouTube gets its classic play-button look). Tapping a tile opens the
- * full-screen WebView player (PlayerActivity) with that service's URL.
+ * Home screen: header with the CarTube app icon and an update button,
+ * followed by a grid of OTT services with brand-colored gradient badges.
+ *
+ * Performance notes:
+ * - Tile views are recycled via convertView (no re-inflation per scroll).
+ * - Badge drawables are cached per brand color (GradientDrawable creation
+ *   on every getView() is a known jank source).
+ * - Density scaling is computed once, not per-tile.
  */
 class HomeActivity : AppCompatActivity() {
+
+    private val tileBackground: GradientDrawable by lazy {
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(18).toFloat()
+            setColor(0xFF161616.toInt())
+            setStroke(dp(1), 0xFF2A2A2A.toInt())
+        }
+    }
+
+    private val badgeCache = HashMap<Int, GradientDrawable>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,74 +45,133 @@ class HomeActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
-            setPadding(dp(24), dp(32), dp(24), dp(24))
+            setPadding(dp(20), dp(24), dp(20), dp(16))
         }
 
-        val title = TextView(this).apply {
+        // ---- Header row: app icon + title on the left, update button right ----
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(24))
+        }
+
+        header.addView(makeAppIcon(), LinearLayout.LayoutParams(dp(52), dp(52)))
+
+        val titleBlock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        titleBlock.addView(TextView(this).apply {
             text = "CarTube"
-            textSize = 32f
+            textSize = 26f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(8))
-        }
-        root.addView(title)
-
-        val subtitle = TextView(this).apply {
-            text = "Pick a streaming service"
-            textSize = 15f
-            setTextColor(0xFF9E9E9E.toInt())
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(20))
-        }
-        root.addView(subtitle)
-
-        // Manual update check + visible version for diagnostics.
-        val checkUpdates = TextView(this).apply {
-            text = "Check for updates"
+        })
+        titleBlock.addView(TextView(this).apply {
+            text = "Your OTT hub in the car"
             textSize = 13f
+            setTextColor(0xFF9E9E9E.toInt())
+        })
+        header.addView(
+            titleBlock,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .also { it.marginStart = dp(12) }
+        )
+
+        // Update button: circular refresh button in the top-right corner.
+        val updateBtn = TextView(this).apply {
+            text = "⟳"
+            textSize = 20f
             setTextColor(0xFF4FC3F7.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(4))
+            background = circleBackground(0xFF1E1E1E.toInt())
             isClickable = true
             isFocusable = true
         }
-        checkUpdates.setOnClickListener {
-            android.widget.Toast.makeText(
-                this, "Checking for updates…", android.widget.Toast.LENGTH_SHORT
-            ).show()
-            UpdateChecker.checkManually(this) { result ->
-                android.app.AlertDialog.Builder(this)
-                    .setTitle("Update check")
-                    .setMessage(result)
-                    .setPositiveButton("OK", null)
-                    .show()
-            }
-        }
-        root.addView(
-            checkUpdates,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
+        updateBtn.setOnClickListener { showUpdateCheckDialog() }
+        header.addView(updateBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
+
+        root.addView(header)
 
         val gridView = GridView(this).apply {
             numColumns = 3
             horizontalSpacing = dp(14)
-            verticalSpacing = dp(14)
+            verticalSpacing = dp(16)
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
+            selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
         }
         gridView.adapter = ServiceAdapter()
         root.addView(
             gridView,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                0,
+                1f
             )
         )
 
+        // Version footer.
+        val versionFooter = TextView(this).apply {
+            text = "v${appVersionName()}"
+            textSize = 12f
+            setTextColor(0xFF616161.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+        }
+        root.addView(versionFooter)
+
         setContentView(root)
+    }
+
+    private fun showUpdateCheckDialog() {
+        Toast.makeText(this, "Checking for updates…", Toast.LENGTH_SHORT).show()
+        UpdateChecker.checkManually(this) { result ->
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Update check")
+                .setMessage(result)
+                .setPositiveButton("OK", null)
+                .show()
+        }
+    }
+
+    private fun appVersionName(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    } catch (_: Exception) {
+        "?"
+    }
+
+    // ---------- app icon (drawn, no image assets needed) ----------
+    private fun makeAppIcon(): View {
+        val frame = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setColor(0xFFCC0000.toInt())
+            }
+        }
+        val triangle = View(this).apply {
+            background = playTriangleDrawable()
+        }
+        frame.addView(
+            triangle,
+            FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
+        )
+        return frame
+    }
+
+    /** Simple white play-triangle drawable. */
+    private fun playTriangleDrawable(): android.graphics.drawable.Drawable {
+        val w = dp(12).toFloat()
+        val h = dp(14).toFloat()
+        val path = android.graphics.Path().apply {
+            moveTo(0f, 0f)
+            lineTo(0f, h)
+            lineTo(w, h / 2f)
+            close()
+        }
+        return android.graphics.drawable.ShapeDrawable(
+            android.graphics.drawable.shapes.PathShape(path, 1f, 1f)
+        ).apply { paint.color = Color.WHITE }
     }
 
     private inner class ServiceAdapter : BaseAdapter() {
@@ -109,13 +183,10 @@ class HomeActivity : AppCompatActivity() {
             val service = OttCatalog.services[position]
             val tile = convertView as? LinearLayout ?: createTile()
             val badge = tile.getChildAt(0) as FrameLayout
-            val badgeText = badge.getChildAt(0) as TextView
             val label = tile.getChildAt(1) as TextView
 
-            // Badge: brand-colored rounded square with the service initial.
-            badge.background = badgeBackground(parseColor(service.colorHex))
-            badgeText.text = service.name.first().toString()
-
+            badge.background = badgeDrawableFor(parseColor(service.colorHex))
+            (badge.getChildAt(0) as TextView).text = service.name.first().toString()
             label.text = service.name
             tile.tag = service
             return tile
@@ -132,15 +203,14 @@ class HomeActivity : AppCompatActivity() {
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(16), dp(8), dp(16))
-            background = backgroundOf(0xFF1E1E1E.toInt())
+            setPadding(dp(10), dp(18), dp(10), dp(18))
+            background = tileBackground
             isClickable = true
             isFocusable = true
         }
 
-        // App-icon-style badge: rounded square in the brand color with initial.
         val badgeText = TextView(this).apply {
-            textSize = 26f
+            textSize = 24f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -154,14 +224,11 @@ class HomeActivity : AppCompatActivity() {
                 )
             )
         }
-        tile.addView(
-            badge,
-            LinearLayout.LayoutParams(dp(64), dp(56))
-        )
+        tile.addView(badge, LinearLayout.LayoutParams(dp(64), dp(56)))
 
         val label = TextView(this).apply {
-            textSize = 14f
-            setTextColor(Color.WHITE)
+            textSize = 13f
+            setTextColor(0xFFE0E0E0.toInt())
             gravity = Gravity.CENTER
             maxLines = 1
         }
@@ -170,7 +237,7 @@ class HomeActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).also { it.topMargin = dp(8) }
+            ).also { it.topMargin = dp(10) }
         )
 
         tile.setOnClickListener { view ->
@@ -180,21 +247,35 @@ class HomeActivity : AppCompatActivity() {
         return tile
     }
 
-    private fun badgeBackground(color: Int): android.graphics.drawable.Drawable {
+    /** Cached gradient badge drawable per brand color. */
+    private fun badgeDrawableFor(color: Int): android.graphics.drawable.Drawable {
+        return badgeCache.getOrPut(color) {
+            GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(lighten(color, 0.25f), color)
+            ).apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+            }
+        }
+    }
+
+    private fun circleBackground(color: Int): android.graphics.drawable.Drawable {
         return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(12).toFloat()
+            shape = GradientDrawable.OVAL
             setColor(color)
         }
     }
 
-    private fun backgroundOf(color: Int): android.graphics.drawable.Drawable {
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(14).toFloat()
-            setColor(color)
-            setStroke(dp(1), 0xFF333333.toInt())
-        }
+    private fun lighten(color: Int, fraction: Float): Int {
+        val r = Color.red(color)
+        val g = Color.green(color)
+        val b = Color.blue(color)
+        return Color.rgb(
+            (r + (255 - r) * fraction).toInt().coerceAtMost(255),
+            (g + (255 - g) * fraction).toInt().coerceAtMost(255),
+            (b + (255 - b) * fraction).toInt().coerceAtMost(255)
+        )
     }
 
     private fun dp(value: Int): Int =

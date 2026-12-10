@@ -108,24 +108,41 @@ object AdBlocker {
         "getad",
     )
 
+    // Fast-path: URLs seen before with a known verdict are answered from this
+    // cache instead of re-scanning the blocklists on every subresource request.
+    private val decisionCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
     fun isBlocked(url: String): Boolean {
         if (url.isEmpty()) return false
+        decisionCache[url]?.let { return it }
+
         val lower = url.lowercase()
+        var blocked = false
 
         // Never block Google sign-in / core infrastructure — needed for login.
         if (lower.contains("accounts.google.com") ||
             lower.contains("accounts.youtube.com") ||
             lower.contains("myaccount.google.com")
         ) {
-            return false
+            blocked = false
+        } else {
+            for (host in blockedHosts) {
+                if (lower.contains(host)) {
+                    blocked = true
+                    break
+                }
+            }
+            if (!blocked) {
+                for (pattern in blockedPatterns) {
+                    if (lower.contains(pattern)) {
+                        blocked = true
+                        break
+                    }
+                }
+            }
         }
 
-        for (host in blockedHosts) {
-            if (lower.contains(host)) return true
-        }
-        for (pattern in blockedPatterns) {
-            if (lower.contains(pattern)) return true
-        }
-        return false
+        decisionCache[url] = blocked
+        return blocked
     }
 }
