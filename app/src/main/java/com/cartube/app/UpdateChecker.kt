@@ -27,8 +27,15 @@ import java.net.URL
 object UpdateChecker {
 
     // Raw URL of the version metadata file in this repo.
-    private const val VERSION_URL =
+    private const val DEFAULT_VERSION_URL =
         "https://raw.githubusercontent.com/ranpariyabhargav/Cartube/main/version.json"
+
+    /** Overridable for tests (MockWebServer). */
+    internal var versionUrl: String = DEFAULT_VERSION_URL
+
+    /** Set false in tests to suppress the automatic launch-time check. */
+    @Volatile
+    internal var launchCheckEnabled: Boolean = true
 
     private data class RemoteVersion(
         val versionCode: Int,
@@ -43,6 +50,7 @@ object UpdateChecker {
      * browser (where the user downloads and installs it).
      */
     fun checkOnLaunch(activity: Activity) {
+        if (!launchCheckEnabled) return
         Thread {
             try {
                 val remote = fetchVersionInfo() ?: return@Thread
@@ -126,7 +134,7 @@ object UpdateChecker {
     private fun fetchVersionInfo(): RemoteVersion? {
         var connection: HttpURLConnection? = null
         return try {
-            val url = URL(VERSION_URL)
+            val url = URL(versionUrl)
             connection = url.openConnection() as HttpURLConnection
             connection.connectTimeout = 8000
             connection.readTimeout = 8000

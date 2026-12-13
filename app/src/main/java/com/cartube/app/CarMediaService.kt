@@ -51,6 +51,9 @@ class CarMediaService : MediaBrowserServiceCompat() {
 
     private lateinit var mediaSession: MediaSessionCompat
 
+    /** Test-only access to the session callback. */
+    internal fun sessionCallbackForTest(): MediaSessionCompat.Callback = SessionCallback()
+
     override fun onCreate() {
         super.onCreate()
         val sessionActivity = PendingIntent.getActivity(
@@ -62,7 +65,9 @@ class CarMediaService : MediaBrowserServiceCompat() {
             },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        mediaSession = MediaSessionCompat(this, "CarTubeSession").apply {
+        mediaSession = MediaSessionCompat(this, "CarTubeSession")
+        activeSession = mediaSession
+        mediaSession.apply {
             setCallback(SessionCallback())
             // Lets AA open the player when the user taps the now-playing card —
             // the sanctioned launch path for media app UIs.
@@ -80,7 +85,6 @@ class CarMediaService : MediaBrowserServiceCompat() {
             publishPlaybackState(PlaybackStateCompat.STATE_NONE)
             isActive = true
         }
-        activeSession = mediaSession
         sessionToken = mediaSession.sessionToken
     }
 
