@@ -4,9 +4,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Android Auto requires declaring media + the automotive metadata below. -->
-    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
-    <uses-permission android:name="androidx.car.app.MEDIA_TEMPLATES" />
+    <!-- NOTE: no androidx.car.app.* template permissions here — CarTube is a
+         pure media app (MediaBrowserService), not a Car App Library template
+         app. Declaring template permissions without a CarAppService makes
+         newer Android Auto versions fail validation and hide the app. -->
 
     <application
         android:allowBackup="true"
