@@ -26,6 +26,7 @@ class CarMediaService : MediaBrowserServiceCompat() {
 
     companion object {
         const val ROOT_ID = "cartube_root"
+        private const val TAG = "CarMediaService"
 
         // Shared so PlayerActivity can report PLAYING/PAUSED back to Android Auto
         // (the WebView, not the service, knows when video actually plays).
@@ -39,6 +40,10 @@ class CarMediaService : MediaBrowserServiceCompat() {
                     .setActions(
                         PlaybackStateCompat.ACTION_PLAY or
                             PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
+                            PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH or
+                            PlaybackStateCompat.ACTION_PREPARE or
+                            PlaybackStateCompat.ACTION_PREPARE_FROM_MEDIA_ID or
+                            PlaybackStateCompat.ACTION_PREPARE_FROM_SEARCH or
                             PlaybackStateCompat.ACTION_PLAY_PAUSE or
                             PlaybackStateCompat.ACTION_PAUSE or
                             PlaybackStateCompat.ACTION_STOP
@@ -92,9 +97,14 @@ class CarMediaService : MediaBrowserServiceCompat() {
      * Handles taps from the Android Auto launcher. AA sends play commands to
      * the media session; without this callback the session never responds and
      * AA shows "Configuring/Connecting…" until it errors out.
+     *
+     * Newer Android Auto versions use the "prepare" flow: tapping a media item
+     * calls onPrepareFromMediaId (NOT onPlayFromMediaId), then expects the app
+     * to start playback. Both families are implemented here and share one path.
      */
     private inner class SessionCallback : MediaSessionCompat.Callback() {
-        override fun onPlayFromMediaId(mediaId: String, extras: Bundle?) {
+
+        private fun openService(mediaId: String?) {
             val service = OttCatalog.services.firstOrNull { it.id == mediaId }
                 ?: OttCatalog.services.first() // fall back to YouTube
             // Publish state BEFORE launching: AA may validate the session state
@@ -103,11 +113,27 @@ class CarMediaService : MediaBrowserServiceCompat() {
             launchPlayer(service.url)
         }
 
+        override fun onPlayFromMediaId(mediaId: String, extras: Bundle?) {
+            openService(mediaId)
+        }
+
+        override fun onPrepareFromMediaId(mediaId: String, extras: Bundle?) {
+            openService(mediaId)
+        }
+
         override fun onPlay() {
             // No item chosen yet (e.g. "play" from the AA now-playing card):
             // open YouTube by default.
-            publishPlaybackState(PlaybackStateCompat.STATE_BUFFERING)
-            launchPlayer(OttCatalog.services.first().url)
+            openService(null)
+        }
+
+        override fun onPrepare() {
+            openService(null)
+        }
+
+        override fun onPlayFromSearch(query: String?, extras: Bundle?) {
+            // Voice/keyboard search: open YouTube (no per-video search backend).
+            openService(null)
         }
 
         override fun onPause() {
@@ -146,8 +172,40 @@ class CarMediaService : MediaBrowserServiceCompat() {
             } else {
                 startActivity(intent)
             }
+            android.util.Log.i(TAG, "Player launch sent for $url")
+        } catch (e: Exception) {
+            // Launch refused (e.g. OEM restriction). Surface it: a silent
+            // failure here is exactly what AA reports as "Could not load
+            // your selection".
+            android.util.Log.e(TAG, "Player launch BLOCKED for $url", e)
+            showLaunchFailedNotification()
+        }
+    }
+
+    /** Visible fallback when the player could not be launched from the background. */
+    private fun showLaunchFailedNotification() {
+        val manager = getSystemService(android.app.NotificationManager::class.java) ?: return
+        val channel = android.app.NotificationChannel(
+            "launch_fallback", "Playback issues",
+            android.app.NotificationManager.IMPORTANCE_HIGH
+        )
+        manager.createNotificationChannel(channel)
+        val openAppIntent = PendingIntent.getActivity(
+            this, 2,
+            Intent(this, HomeActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val notification = android.app.Notification.Builder(this, channel.id)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("CarTube could not start")
+            .setContentText("Tap to open CarTube, then pick a service.")
+            .setContentIntent(openAppIntent)
+            .setAutoCancel(true)
+            .build()
+        try {
+            manager.notify(1001, notification)
         } catch (_: Exception) {
-            // Launch refused (e.g. OEM restriction); AA stays on its own UI.
+            // Notifications need POST_NOTIFICATIONS on 13+; nothing else we can do.
         }
     }
 
