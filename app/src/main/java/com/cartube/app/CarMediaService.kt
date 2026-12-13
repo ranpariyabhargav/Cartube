@@ -222,19 +222,63 @@ class CarMediaService : MediaBrowserServiceCompat() {
         parentId: String,
         result: Result<MutableList<MediaBrowserCompat.MediaItem>>
     ) {
-        // One entry per OTT service; tapping one on the car screen opens the
-        // WebView player directly with that service (same as the phone home screen).
-        val items = OttCatalog.services.map { service ->
+        // Android Auto's documented content hierarchy: the root's children must
+        // be BROWSABLE categories; PLAYABLE items live one level deeper.
+        // Returning playable items directly under the root makes AA fail with
+        // "Could not load your selection".
+        val items: List<MediaBrowserCompat.MediaItem> = when (parentId) {
+            ROOT_ID -> categories()
+            else -> playableChildren(parentId)
+        }
+        result.sendResult(items.toMutableList())
+    }
+
+    /** Root-level browsable categories (kept to four, per the AA guide). */
+    private fun categories(): List<MediaBrowserCompat.MediaItem> {
+        data class Category(val id: String, val title: String, val serviceIds: List<String>)
+
+        val freeIds = OttCatalog.services.filter { !it.usesDrm && it.id != "youtube" && it.id != "jiotv" }
+            .map { it.id }
+        val premiumIds = OttCatalog.services.filter { it.usesDrm }.map { it.id }
+        val liveTvIds = OttCatalog.services.filter { it.id == "jiotv" }.map { it.id }
+
+        val all = listOf(
+            Category("cat_youtube", "YouTube", listOf("youtube")),
+            Category("cat_livetv", "Live TV", liveTvIds),
+            Category("cat_free", "Free streaming", freeIds),
+            Category("cat_premium", "Premium (DRM)", premiumIds)
+        )
+        return all.map { category ->
+            MediaBrowserCompat.MediaItem(
+                MediaDescriptionCompat.Builder()
+                    .setMediaId(category.id)
+                    .setTitle(category.title)
+                    .setDescription("${category.serviceIds.size} services")
+                    .build(),
+                MediaBrowserCompat.MediaItem.FLAG_BROWSABLE
+            )
+        }
+    }
+
+    /** Playable leaves inside a category; unknown ids yield an empty list. */
+    private fun playableChildren(categoryId: String): List<MediaBrowserCompat.MediaItem> {
+        val servicesInCategory = when (categoryId) {
+            "cat_youtube" -> OttCatalog.services.filter { it.id == "youtube" }
+            "cat_livetv" -> OttCatalog.services.filter { it.id == "jiotv" }
+            "cat_free" -> OttCatalog.services.filter { !it.usesDrm && it.id != "youtube" && it.id != "jiotv" }
+            "cat_premium" -> OttCatalog.services.filter { it.usesDrm }
+            else -> emptyList()
+        }
+        return servicesInCategory.map { service ->
             MediaBrowserCompat.MediaItem(
                 MediaDescriptionCompat.Builder()
                     .setMediaId(service.id)
-                    .setTitle(service.name)
-                    .setSubtitle(if (service.usesDrm) "May not play (DRM)" else "Open in CarTube")
+                    .setTitle("Open ${service.name}")
+                    .setSubtitle(if (service.usesDrm) "May not play (DRM)" else "Plays in CarTube")
                     .build(),
                 MediaBrowserCompat.MediaItem.FLAG_PLAYABLE
             )
-        }.toMutableList()
-        result.sendResult(items)
+        }
     }
 
     override fun onCustomAction(action: String, extras: Bundle, result: Result<Bundle>) {

@@ -39,18 +39,68 @@ class CarMediaServiceTest {
     }
 
     @Test
-    fun `onLoadChildren returns one playable item per service`() {
+    fun `onLoadChildren root returns browsable categories per AA content hierarchy`() {
         var items: List<android.support.v4.media.MediaBrowserCompat.MediaItem>? = null
         val result = androidx.media.TestResultFactory
             .create<MutableList<android.support.v4.media.MediaBrowserCompat.MediaItem>> { items = it }
         service.onLoadChildren(CarMediaService.ROOT_ID, result)
-        assertEquals(OttCatalog.services.size, items?.size)
+        // AA requires root children to be browsable; playable items at the
+        // root cause "Could not load your selection".
+        assertEquals(4, items?.size)
         items?.forEach { item ->
             assertEquals(
-                android.support.v4.media.MediaBrowserCompat.MediaItem.FLAG_PLAYABLE,
+                android.support.v4.media.MediaBrowserCompat.MediaItem.FLAG_BROWSABLE,
                 item.flags
             )
         }
+    }
+
+    @Test
+    fun `onLoadChildren category returns playable leaves with valid media ids`() {
+        var items: List<android.support.v4.media.MediaBrowserCompat.MediaItem>? = null
+        val result = androidx.media.TestResultFactory
+            .create<MutableList<android.support.v4.media.MediaBrowserCompat.MediaItem>> { items = it }
+        service.onLoadChildren("cat_youtube", result)
+        assertEquals(1, items?.size)
+        val leaf = items?.first()
+        assertEquals(
+            android.support.v4.media.MediaBrowserCompat.MediaItem.FLAG_PLAYABLE,
+            leaf?.flags
+        )
+        assertEquals("youtube", leaf?.description?.mediaId)
+        assertEquals("Open YouTube", leaf?.description?.title.toString())
+    }
+
+    @Test
+    fun `onLoadChildren unknown parent returns empty list`() {
+        var items: List<android.support.v4.media.MediaBrowserCompat.MediaItem>? = null
+        val result = androidx.media.TestResultFactory
+            .create<MutableList<android.support.v4.media.MediaBrowserCompat.MediaItem>> { items = it }
+        service.onLoadChildren("does-not-exist", result)
+        assertEquals(0, items?.size)
+    }
+
+    @Test
+    fun `every playable leaf media id resolves to a catalog service`() {
+        val categoryIds = listOf("cat_youtube", "cat_livetv", "cat_free", "cat_premium")
+        val leafIds = mutableListOf<String>()
+        categoryIds.forEach { categoryId ->
+            var items: List<android.support.v4.media.MediaBrowserCompat.MediaItem>? = null
+            val result = androidx.media.TestResultFactory
+                .create<MutableList<android.support.v4.media.MediaBrowserCompat.MediaItem>> { items = it }
+            service.onLoadChildren(categoryId, result)
+            items?.forEach { leaf ->
+                assertEquals(
+                    android.support.v4.media.MediaBrowserCompat.MediaItem.FLAG_PLAYABLE,
+                    leaf.flags
+                )
+                leafIds.add(leaf.description.mediaId!!)
+            }
+        }
+        // Every leaf maps to a real service, and every service is reachable.
+        val allServiceIds = OttCatalog.services.map { it.id }
+        assertTrue(leafIds.all { it in allServiceIds })
+        assertEquals(allServiceIds.size, leafIds.size)
     }
 
     @Test
