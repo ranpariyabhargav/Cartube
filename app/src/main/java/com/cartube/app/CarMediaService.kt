@@ -53,8 +53,29 @@ class CarMediaService : MediaBrowserServiceCompat() {
 
     override fun onCreate() {
         super.onCreate()
+        val sessionActivity = PendingIntent.getActivity(
+            this,
+            1,
+            Intent(this, PlayerActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(PlayerActivity.EXTRA_URL, OttCatalog.services.first().url)
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         mediaSession = MediaSessionCompat(this, "CarTubeSession").apply {
             setCallback(SessionCallback())
+            // Lets AA open the player when the user taps the now-playing card —
+            // the sanctioned launch path for media app UIs.
+            setSessionActivity(sessionActivity)
+            // Show the app name on the AA now-playing card.
+            setMetadata(
+                android.support.v4.media.MediaMetadataCompat.Builder()
+                    .putString(
+                        android.support.v4.media.MediaMetadataCompat.METADATA_KEY_TITLE,
+                        "CarTube"
+                    )
+                    .build()
+            )
             // Idle state; real playback state is not tracked (the WebView plays the video).
             publishPlaybackState(PlaybackStateCompat.STATE_NONE)
             isActive = true
@@ -72,15 +93,17 @@ class CarMediaService : MediaBrowserServiceCompat() {
         override fun onPlayFromMediaId(mediaId: String, extras: Bundle?) {
             val service = OttCatalog.services.firstOrNull { it.id == mediaId }
                 ?: OttCatalog.services.first() // fall back to YouTube
-            launchPlayer(service.url)
+            // Publish state BEFORE launching: AA may validate the session state
+            // while the activity launch is processed.
             publishPlaybackState(PlaybackStateCompat.STATE_BUFFERING)
+            launchPlayer(service.url)
         }
 
         override fun onPlay() {
             // No item chosen yet (e.g. "play" from the AA now-playing card):
             // open YouTube by default.
-            launchPlayer(OttCatalog.services.first().url)
             publishPlaybackState(PlaybackStateCompat.STATE_BUFFERING)
+            launchPlayer(OttCatalog.services.first().url)
         }
 
         override fun onPause() {

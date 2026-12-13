@@ -1,6 +1,6 @@
 {
-  "versionCode": 9,
-  "versionName": "1.8",
+  "versionCode": 10,
+  "versionName": "1.9",
   "apkUrl": "https://github.com/ranpariyabhargav/Cartube/raw/main/app/build/outputs/apk/debug/app-debug.apk",
-  "notes": "Fix: player now loads the tapped service even when already open, and reports PLAYING to Android Auto (no more endless 'buffering' card)."
+  "notes": "Fix: session activity + metadata set — tapping the AA now-playing card now opens the player, and the card shows the app name."
 }
