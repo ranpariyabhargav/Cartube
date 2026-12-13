@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "1.7",
+  "versionCode": 9,
+  "versionName": "1.8",
   "apkUrl": "https://github.com/ranpariyabhargav/Cartube/raw/main/app/build/outputs/apk/debug/app-debug.apk",
-  "notes": "Fix: tapping a service in the car no longer hangs on 'Connecting' — the media session now handles taps and opens the player (Android 14 compatible)."
+  "notes": "Fix: player now loads the tapped service even when already open, and reports PLAYING to Android Auto (no more endless 'buffering' card)."
 }

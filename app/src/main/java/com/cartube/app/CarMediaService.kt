@@ -26,6 +26,27 @@ class CarMediaService : MediaBrowserServiceCompat() {
 
     companion object {
         const val ROOT_ID = "cartube_root"
+
+        // Shared so PlayerActivity can report PLAYING/PAUSED back to Android Auto
+        // (the WebView, not the service, knows when video actually plays).
+        @Volatile
+        internal var activeSession: MediaSessionCompat? = null
+
+        /** Builds and publishes a playback state with the standard action set. */
+        fun publishPlaybackState(state: Int) {
+            activeSession?.setPlaybackState(
+                PlaybackStateCompat.Builder()
+                    .setActions(
+                        PlaybackStateCompat.ACTION_PLAY or
+                            PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
+                            PlaybackStateCompat.ACTION_PLAY_PAUSE or
+                            PlaybackStateCompat.ACTION_PAUSE or
+                            PlaybackStateCompat.ACTION_STOP
+                    )
+                    .setState(state, 0, 1f)
+                    .build()
+            )
+        }
     }
 
     private lateinit var mediaSession: MediaSessionCompat
@@ -35,19 +56,10 @@ class CarMediaService : MediaBrowserServiceCompat() {
         mediaSession = MediaSessionCompat(this, "CarTubeSession").apply {
             setCallback(SessionCallback())
             // Idle state; real playback state is not tracked (the WebView plays the video).
-            setPlaybackState(
-                PlaybackStateCompat.Builder()
-                    .setActions(
-                        PlaybackStateCompat.ACTION_PLAY or
-                            PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
-                            PlaybackStateCompat.ACTION_PLAY_PAUSE or
-                            PlaybackStateCompat.ACTION_STOP
-                    )
-                    .setState(PlaybackStateCompat.STATE_NONE, 0, 1f)
-                    .build()
-            )
+            publishPlaybackState(PlaybackStateCompat.STATE_NONE)
             isActive = true
         }
+        activeSession = mediaSession
         sessionToken = mediaSession.sessionToken
     }
 
@@ -61,33 +73,23 @@ class CarMediaService : MediaBrowserServiceCompat() {
             val service = OttCatalog.services.firstOrNull { it.id == mediaId }
                 ?: OttCatalog.services.first() // fall back to YouTube
             launchPlayer(service.url)
-            setSessionState(PlaybackStateCompat.STATE_BUFFERING)
+            publishPlaybackState(PlaybackStateCompat.STATE_BUFFERING)
         }
 
         override fun onPlay() {
             // No item chosen yet (e.g. "play" from the AA now-playing card):
             // open YouTube by default.
             launchPlayer(OttCatalog.services.first().url)
-            setSessionState(PlaybackStateCompat.STATE_BUFFERING)
+            publishPlaybackState(PlaybackStateCompat.STATE_BUFFERING)
+        }
+
+        override fun onPause() {
+            publishPlaybackState(PlaybackStateCompat.STATE_PAUSED)
         }
 
         override fun onStop() {
-            setSessionState(PlaybackStateCompat.STATE_STOPPED)
+            publishPlaybackState(PlaybackStateCompat.STATE_STOPPED)
         }
-    }
-
-    private fun setSessionState(state: Int) {
-        mediaSession.setPlaybackState(
-            PlaybackStateCompat.Builder()
-                .setActions(
-                    PlaybackStateCompat.ACTION_PLAY or
-                        PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
-                        PlaybackStateCompat.ACTION_PLAY_PAUSE or
-                        PlaybackStateCompat.ACTION_STOP
-                )
-                .setState(state, 0, 1f)
-                .build()
-        )
     }
 
     /**
@@ -157,6 +159,7 @@ class CarMediaService : MediaBrowserServiceCompat() {
     override fun onDestroy() {
         mediaSession.isActive = false
         mediaSession.release()
+        activeSession = null
         super.onDestroy()
     }
 }

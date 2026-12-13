@@ -17,6 +17,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.support.v4.media.session.PlaybackStateCompat
 import androidx.appcompat.app.AppCompatActivity
 import java.io.ByteArrayInputStream
 
@@ -72,6 +73,16 @@ class PlayerActivity : AppCompatActivity() {
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
         } else {
+            webView.loadUrl(url)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        // singleTask: a new tap (from the car launcher or home screen) arrives
+        // here when this activity already exists — load the requested URL.
+        val url = intent?.getStringExtra(EXTRA_URL) ?: return
+        if (::webView.isInitialized && url.isNotBlank()) {
             webView.loadUrl(url)
         }
     }
@@ -195,12 +206,15 @@ class PlayerActivity : AppCompatActivity() {
         // Request audio focus so other media apps pause when video starts.
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         audioManager.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+        // Tell Android Auto the video is live (clears the endless "buffering" card).
+        CarMediaService.publishPlaybackState(PlaybackStateCompat.STATE_PLAYING)
     }
 
     override fun onPause() {
         // Flush cookies to disk so the YouTube login survives app restarts.
         android.webkit.CookieManager.getInstance().flush()
         webView.onPause()
+        CarMediaService.publishPlaybackState(PlaybackStateCompat.STATE_PAUSED)
         super.onPause()
     }
 
@@ -226,6 +240,7 @@ class PlayerActivity : AppCompatActivity() {
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         audioManager.abandonAudioFocus(null)
         webView.destroy()
+        CarMediaService.publishPlaybackState(PlaybackStateCompat.STATE_STOPPED)
         super.onDestroy()
     }
 }
