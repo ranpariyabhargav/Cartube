@@ -70,6 +70,9 @@ tasks.register<JacocoReport>("jacocoDebugUnitTestReport") {
 dependencies {
     // Android Auto media support: a MediaBrowserService is how apps appear on the car screen
     implementation("androidx.media:media:1.7.0")
+    // Android for Cars App Library: CarAppService + NavigationTemplate surface projection
+    implementation("androidx.car.app:app:1.7.0")
+    implementation("androidx.car.app:app-projected:1.7.0")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.webkit:webkit:1.11.0")
@@ -79,6 +82,7 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.12.2")
     testImplementation("androidx.test:core:1.5.0")
     testImplementation("androidx.test.ext:junit:1.1.5")
+    testImplementation("androidx.car.app:app-testing:1.7.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.0")
 }

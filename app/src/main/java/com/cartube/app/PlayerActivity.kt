@@ -1,33 +1,33 @@
 package com.cartube.app
 
 import android.annotation.SuppressLint
-import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
-import android.util.Rational
-import android.view.View
-import android.view.WindowManager
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.support.v4.media.session.PlaybackStateCompat
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
-import java.io.ByteArrayInputStream
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 /**
- * Full-screen WebView that loads YouTube's TV interface (youtube.com/tv),
- * which is designed for remote-control / D-pad navigation — exactly what
- * car head units and their rotary/touch controls provide.
+ * Full-screen phone WebView that loads YouTube (or an OTT catalog service)
+ * with touch-first tablet layout and the built-in ad shield.
  *
- * The WebView is kept alive across configuration changes and the video
- * plays in fullscreen via WebChromeClient's custom view support.
+ * Uses an overlay [FrameLayout] for WebChromeClient fullscreen video so the
+ * underlying [WebView] stays attached to the window tree and never drops its
+ * video surface during fullscreen transitions.
  */
 class PlayerActivity : AppCompatActivity() {
 
@@ -43,18 +43,15 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
-    private var originalSystemUiVisibility: Int = 0
+    private var audioFocusRequest: AudioFocusRequest? = null
 
     // Ad-shield script loaded from assets (injected on every page load).
     private val adShieldJs: String by lazy {
-        try {
-            assets.open("adshield.js").bufferedReader().use { it.readText() }
-        } catch (_: Exception) {
-            ""
-        }
+        CarTubeWebViewHelper.loadAdShieldJs(this)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -64,8 +61,16 @@ class PlayerActivity : AppCompatActivity() {
         // Keep the screen on while parked and watching.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        rootContainer = FrameLayout(this)
         webView = WebView(this)
-        setContentView(webView)
+        rootContainer.addView(
+            webView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        setContentView(rootContainer)
 
         configureWebView(webView)
 
@@ -87,145 +92,83 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView(webView: WebView) {
-        // Persist cookies to disk so logins survive app restarts.
-        val cookieManager = android.webkit.CookieManager.getInstance()
-        cookieManager.setAcceptCookie(true)
-        cookieManager.setAcceptThirdPartyCookies(webView, true)
-
-        webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            databaseEnabled = true
-            mediaPlaybackRequiresUserGesture = false
-            loadWithOverviewMode = true
-            useWideViewPort = true
-            cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString =
-                "Mozilla/5.0 (Linux; Android 13; SM-X710) AppleWebKit/537.36 " +
-                    "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        }
-        // NOTE: no explicit layer type — forcing LAYER_TYPE_HARDWARE on a
-        // WebView that plays video causes black-frame glitches on some devices.
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): Boolean {
-                val url = request?.url ?: return false
-                val host = url.host?.lowercase() ?: return false
-
-                // Keep YouTube AND Google sign-in inside the WebView —
-                // the login cookies must land in this WebView's cookie store.
-                val allowed = host.endsWith("youtube.com") ||
-                    host.endsWith("youtube-nocookie.com") ||
-                    host.endsWith("googlevideo.com") ||
-                    host.endsWith("google.com") ||
-                    host.endsWith("accounts.google.com") ||
-                    host.endsWith("gstatic.com") ||
-                    host.endsWith("googleapis.com") ||
-                    host.endsWith("appsflyer.com") ||
-                    host == "google.com"
-
-                if (allowed) {
-                    return false // load in WebView
-                }
+        CarTubeWebViewHelper.configure(
+            context = this,
+            webView = webView,
+            adShieldJs = adShieldJs,
+            onExternalUrl = { uri ->
                 try {
-                    startActivity(Intent(Intent.ACTION_VIEW, url))
+                    startActivity(CarTubeWebViewHelper.buildExternalViewIntent(uri))
                 } catch (_: Exception) {
                     // No browser available; ignore.
                 }
-                return true // handled externally
-            }
-
-            override fun shouldInterceptRequest(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): WebResourceResponse? {
-                // Network-level ad/tracker blocking (Brave-style shields).
-                val url = request?.url?.toString() ?: return null
-                if (AdBlocker.isBlocked(url)) {
-                    return WebResourceResponse(
-                        "text/plain",
-                        "utf-8",
-                        ByteArrayInputStream(ByteArray(0))
-                    )
-                }
-                return null
-            }
-
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                // Page-level shield: hide ad containers + auto-skip video ads.
-                view?.evaluateJavascript(adShieldJs, null)
-            }
-        }
-
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-                // Fullscreen video requested by the page.
+            },
+            onShowCustomView = { view, callback ->
                 if (customView != null) {
                     callback.onCustomViewHidden()
-                    return
+                } else {
+                    customView = view
+                    customViewCallback = callback
+                    webView.visibility = View.GONE
+                    rootContainer.addView(
+                        view,
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    )
+                    hideSystemUi()
                 }
-                customView = view
-                customViewCallback = callback
-                originalSystemUiVisibility = window.decorView.systemUiVisibility
-                setContentView(view)
-                hideSystemUi()
-            }
+            },
+            onHideCustomView = { exitFullscreen() },
+        )
+    }
 
-            override fun onHideCustomView() {
-                customView?.let {
-                    it.visibility = View.GONE
-                    setContentView(webView)
-                    customView = null
-                    window.decorView.systemUiVisibility = originalSystemUiVisibility
-                    customViewCallback?.onCustomViewHidden()
-                    customViewCallback = null
-                }
-            }
+    private fun exitFullscreen() {
+        customView?.let { view ->
+            rootContainer.removeView(view)
+            webView.visibility = View.VISIBLE
+            customView = null
+            showSystemUi()
+            customViewCallback?.onCustomViewHidden()
+            customViewCallback = null
         }
     }
 
     private fun hideSystemUi() {
-        window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, rootContainer).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    private fun showSystemUi() {
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        WindowInsetsControllerCompat(window, rootContainer)
+            .show(WindowInsetsCompat.Type.systemBars())
     }
 
     override fun onResume() {
         super.onResume()
         webView.onResume()
-        // Request audio focus so other media apps pause when video starts.
-        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        audioManager.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-        // Tell Android Auto the video is live (clears the endless "buffering" card).
+        requestMediaAudioFocus()
         CarMediaService.publishPlaybackState(PlaybackStateCompat.STATE_PLAYING)
     }
 
     override fun onPause() {
-        // Flush cookies to disk so the YouTube login survives app restarts.
-        android.webkit.CookieManager.getInstance().flush()
+        CookieManager.getInstance().flush()
         webView.onPause()
         CarMediaService.publishPlaybackState(PlaybackStateCompat.STATE_PAUSED)
         super.onPause()
     }
 
+    @Suppress("DEPRECATION")
     override fun onBackPressed() {
         when {
-            customView != null -> {
-                // Exit fullscreen video first.
-                customViewCallback?.onCustomViewHidden()
-                setContentView(webView)
-                customView = null
-            }
+            customView != null -> exitFullscreen()
             webView.canGoBack() -> webView.goBack()
             else -> super.onBackPressed()
         }
@@ -237,10 +180,39 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        audioManager.abandonAudioFocus(null)
+        abandonMediaAudioFocus()
         webView.destroy()
         CarMediaService.publishPlaybackState(PlaybackStateCompat.STATE_STOPPED)
         super.onDestroy()
+    }
+
+    private fun requestMediaAudioFocus() {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                        .build()
+                )
+                .build()
+            audioFocusRequest = request
+            audioManager.requestAudioFocus(request)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+        }
+    }
+
+    private fun abandonMediaAudioFocus() {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+            audioFocusRequest = null
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(null)
+        }
     }
 }

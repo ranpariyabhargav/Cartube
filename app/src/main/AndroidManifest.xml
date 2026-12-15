@@ -4,10 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- NOTE: no androidx.car.app.* template permissions here — CarTube is a
-         pure media app (MediaBrowserService), not a Car App Library template
-         app. Declaring template permissions without a CarAppService makes
-         newer Android Auto versions fail validation and hide the app. -->
+    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
+    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
 
     <application
         android:allowBackup="true"
@@ -17,12 +15,16 @@
         android:theme="@style/Theme.CarTube"
         android:usesCleartextTraffic="false">
 
-        <!-- Tells Android Auto this app is a media app. -->
+        <!-- Tells Android Auto this app provides Car App Library templates. -->
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
 
-        <!-- Launcher activity: OTT home screen. -->
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+
+        <!-- Launcher activity: OTT home screen on the phone. -->
         <activity
             android:name=".HomeActivity"
             android:exported="true">
@@ -32,7 +34,7 @@
             </intent-filter>
         </activity>
 
-        <!-- The WebView player. -->
+        <!-- The phone WebView player. -->
         <activity
             android:name=".PlayerActivity"
             android:exported="false"
@@ -41,7 +43,17 @@
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true" />
 
-        <!-- MediaBrowserService: this is what Android Auto lists and connects to. -->
+        <!-- Car App Service: renders YouTube WebView directly on the Android Auto car display. -->
+        <service
+            android:name=".CarTubeCarAppService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.NAVIGATION" />
+            </intent-filter>
+        </service>
+
+        <!-- MediaBrowserService kept for playback state / controller compatibility. -->
         <service
             android:name=".CarMediaService"
             android:exported="true">
